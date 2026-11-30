@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 export const orderItemSchema = z.object({
   menu_name: z.string().min(1, 'Dish name required'),
-  quantity: z.number().int().positive('Quantity must be at least 1'),
+  quantity: z.number().int().positive('Quantity must be at least 1').max(50, 'Max 50 per dish'),
   price_at_time: z.number().int().nonnegative('Price cannot be negative'),
 });
 
@@ -15,7 +15,7 @@ export const createOrderSchema = z.object({
   method: paymentMethodSchema.default('QR'),
   customerId: z.number().int().positive().optional().nullable(),
   phone: z.string().min(7).max(15).optional().nullable(),
-  paymentScreenshot: z.string().optional().nullable(),
+  paymentScreenshot: z.string().max(2_000_000, 'Screenshot too large').optional().nullable(),
   items: z.array(orderItemSchema).min(1, 'Order must contain at least one item'),
 });
 

@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { trpc } from '@/lib/trpc/client';
 import { toast } from 'sonner';
-import { Shield, KeyRound, Smartphone, Lock, ArrowRight, Sparkles, Eye, EyeOff } from 'lucide-react';
+import { Shield, KeyRound, Smartphone, Lock, ArrowRight, Eye, EyeOff } from 'lucide-react';
 
 interface AdminAuthModalProps {
   onAuthenticated: () => void;
@@ -24,27 +24,16 @@ export function AdminAuthModal({ onAuthenticated }: AdminAuthModalProps) {
   // tRPC Mutations
   const sendOtpMutation = trpc.auth.sendOtp.useMutation();
   const ownerSignupMutation = trpc.auth.ownerSignup.useMutation();
-  const devOtpQuery = trpc.auth.getDevOtp.useQuery(undefined, { enabled: false });
+  const ownerLoginMutation = trpc.auth.ownerLogin.useMutation();
 
   // Handle Send OTP
   const handleSendOtp = async () => {
     try {
-      const res = await sendOtpMutation.mutateAsync({ phone: '9392767835' });
+      const res = await sendOtpMutation.mutateAsync({});
       setOtpSent(true);
-      toast.success(res.message || 'OTP dispatched to super-admin phone (+91 9392767835)');
+      toast.success(res.message || 'OTP dispatched to the owner phone');
     } catch (err: any) {
       toast.error(err.message || 'Failed to dispatch OTP');
-    }
-  };
-
-  // Dev OTP helper
-  const handleFetchDevOtp = async () => {
-    const res = await devOtpQuery.refetch();
-    if (res.data?.otp) {
-      setOtp(res.data.otp);
-      toast.info(`Dev OTP Auto-Filled: ${res.data.otp}`);
-    } else {
-      toast.warning('No active OTP found. Tap "Send OTP" first.');
     }
   };
 
@@ -79,12 +68,10 @@ export function AdminAuthModal({ onAuthenticated }: AdminAuthModalProps) {
       return toast.error('Please enter your email and password.');
     }
 
-    // Direct admin credential check or Better Auth token issuance
     try {
-      // Set local admin token and trigger authentication
-      const adminToken = 'super_secret_admin_token_123';
-      localStorage.setItem('adminToken', adminToken);
-      localStorage.setItem('adminEmail', email.trim());
+      const res = await ownerLoginMutation.mutateAsync({ email: email.trim(), password });
+      localStorage.setItem('adminToken', res.token);
+      localStorage.setItem('adminEmail', res.email);
       toast.success('Welcome to the Heritage Owner Dashboard!');
       onAuthenticated();
     } catch (err: any) {
@@ -195,7 +182,7 @@ export function AdminAuthModal({ onAuthenticated }: AdminAuthModalProps) {
                   <Smartphone className="w-4 h-4 text-amber-700" /> Super-Admin Verification
                 </p>
                 <p>
-                  A 4-digit security code will be sent to <strong>+91 9392767835</strong> via Textbelt.
+                  A 4-digit security code will be sent to <strong>the owner’s registered phone</strong> via SMS.
                 </p>
               </div>
 
@@ -212,15 +199,6 @@ export function AdminAuthModal({ onAuthenticated }: AdminAuthModalProps) {
                 </Button>
 
                 {/* Local Dev Helper Button */}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={handleFetchDevOtp}
-                  className="text-xs text-ink-soft hover:text-gold flex items-center gap-1"
-                  title="If SMS quota is reached, click here to auto-fill the OTP"
-                >
-                  <Sparkles className="w-3.5 h-3.5" /> Dev OTP
-                </Button>
               </div>
 
               {otpSent && (

@@ -3,9 +3,12 @@
  * Matches 1:1 with legacy backend/server.js SMS OTP flow
  */
 
+import * as crypto from 'crypto';
+
 interface OtpRecord {
   code: string;
   expiresAt: number;
+  attempts: number;
 }
 
 // In-memory store for OTPs (keyed by phone number)
@@ -17,7 +20,6 @@ const TEXTBELT_API_KEY = process.env.TEXTBELT_API_KEY || 'textbelt';
 export interface SendOtpResult {
   success: boolean;
   message: string;
-  devOtp?: string;
   quotaExceeded?: boolean;
 }
 
@@ -27,15 +29,15 @@ export interface SendOtpResult {
  */
 export async function sendAdminOtp(phoneNumber: string = DEFAULT_ADMIN_PHONE): Promise<SendOtpResult> {
   const cleanPhone = phoneNumber.replace(/\D/g, '');
-  const otp = Math.floor(1000 + Math.random() * 9000).toString();
+  const otp = crypto.randomInt(1000, 10000).toString();
   const expiresAt = Date.now() + 10 * 60 * 1000; // 10 minutes expiry
 
-  otpStore.set(cleanPhone, { code: otp, expiresAt });
+  otpStore.set(cleanPhone, { code: otp, expiresAt, attempts: 0 });
 
   console.log(`\n======================================================`);
   console.log(`📱 [HERITAGE AUTH] SMS INITIATED`);
   console.log(`To: ${cleanPhone}`);
-  console.log(`Message: Your Heritage owner registration OTP is ${otp}`);
+  if (process.env.NODE_ENV !== 'production') console.log(`Message: Your Heritage owner registration OTP is ${otp}`);
   console.log(`======================================================\n`);
 
   try {
@@ -65,8 +67,7 @@ export async function sendAdminOtp(phoneNumber: string = DEFAULT_ADMIN_PHONE): P
       return {
         success: true,
         message: 'OTP logged to server console (SMS service quota reached)',
-        devOtp: process.env.NODE_ENV !== 'production' ? otp : undefined,
-        quotaExceeded: true,
+                quotaExceeded: true,
       };
     }
   } catch (error: any) {
@@ -74,8 +75,7 @@ export async function sendAdminOtp(phoneNumber: string = DEFAULT_ADMIN_PHONE): P
     return {
       success: true,
       message: 'OTP logged to server console (SMS network error)',
-      devOtp: process.env.NODE_ENV !== 'production' ? otp : undefined,
-    };
+          };
   }
 }
 
@@ -96,6 +96,13 @@ export function verifyAdminOtp(submittedOtp: string, phoneNumber: string = DEFAU
     return false;
   }
 
+  // Max 5 guesses per OTP (a 4-digit code is otherwise brute-forceable)
+  record.attempts += 1;
+  if (record.attempts > 5) {
+    otpStore.delete(cleanPhone);
+    return false;
+  }
+
   if (record.code.trim() === submittedOtp.trim()) {
     otpStore.delete(cleanPhone);
     return true;
@@ -104,12 +111,3 @@ export function verifyAdminOtp(submittedOtp: string, phoneNumber: string = DEFAU
   return false;
 }
 
-/**
- * Development helper to retrieve the latest active OTP for local testing
- */
-export function getDevOtp(phoneNumber: string = DEFAULT_ADMIN_PHONE): string | null {
-  const cleanPhone = phoneNumber.replace(/\D/g, '');
-  const record = otpStore.get(cleanPhone);
-  if (!record || Date.now() > record.expiresAt) return null;
-  return record.code;
-}

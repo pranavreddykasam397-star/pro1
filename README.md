@@ -1,6 +1,6 @@
 # 🍽️ Heritage Indian Restaurant & Culinary Platform
 
-[![Next.js](https://img.shields.io/badge/Next.js-16.4.2-black?style=for-the-badge&logo=next.js)](https://nextjs.org/)
+[![Next.js](https://img.shields.io/badge/Next.js-16.4.6-black?style=for-the-badge&logo=next.js)](https://nextjs.org/)
 [![React](https://img.shields.io/badge/React-19.3.0-blue?style=for-the-badge&logo=react)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.0-blue?style=for-the-badge&logo=typescript)](https://www.typescriptlang.org/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-v4-38B2AC?style=for-the-badge&logo=tailwind-css)](https://tailwindcss.com/)
@@ -42,7 +42,7 @@ A modern, high-performance web application and digital dining platform for an au
 | **Styling** | Tailwind CSS v4 & Lucide Icons | Custom palette (Gold, Emerald, Deep Maroon, Parchment) |
 | **Animations** | GSAP 3.15 + Custom 3D CSS | 3D tilt perspective, keyframe shimmers, spring physics |
 | **API Layer** | tRPC v11 & TanStack React Query 5 | End-to-end type-safe RPC endpoints without schemas duplication |
-| **Database** | Render Cloud PostgreSQL | Managed cloud database with resilient connection pooling |
+| **Database** | Render Cloud PostgreSQL / PGlite | Managed cloud database or local embedded fallback |
 | **ORM** | Drizzle ORM & Drizzle Kit | Type-safe migrations, schemas, and query execution |
 | **UI Components** | Radix UI / Shadcn UI Primitives | Accessible modals, sheets, dialogs, badges, and tabs |
 
@@ -51,37 +51,37 @@ A modern, high-performance web application and digital dining platform for an au
 ## 📁 Repository Directory Structure
 
 ```text
-├── restaurant-next/                # Main Next.js Full-Stack Application
-│   ├── src/
-│   │   ├── app/                    # Next.js App Router
-│   │   │   ├── admin/page.tsx      # Admin management console
-│   │   │   ├── api/                # API routes (auth, tRPC handlers)
-│   │   │   ├── globals.css         # Design tokens, 3D CSS perspectives, keyframes
-│   │   │   ├── layout.tsx          # Root layout & providers
-│   │   │   └── page.tsx            # Progressive 3D storefront customer flow
-│   │   ├── components/             # Reusable UI components
-│   │   │   ├── admin/              # Admin tabs (Menu, Orders, CRM, Settings)
-│   │   │   ├── CartSidebar.tsx     # Slide-out cart drawer
-│   │   │   ├── CategoryFilter.tsx  # Dietary tabs & category navigation
-│   │   │   ├── DiscountMiniGame.tsx# Wheel mini-game
-│   │   │   ├── Hero.tsx            # 3D interactive hero section
-│   │   │   ├── MenuCard.tsx        # 3D animated dish card
-│   │   │   ├── Navbar.tsx          # Sticky navigation header
-│   │   │   └── OrderTrackerModal.tsx# Live order status modal
-│   │   ├── lib/
-│   │   │   ├── db/                 # Drizzle schemas, connection pool, seed data
-│   │   │   ├── trpc/               # tRPC client & React Query provider
-│   │   │   └── validators/         # Zod schemas for input validation
-│   │   └── server/
-│   │       ├── routers/            # tRPC routers (menu, order, customer, settings)
-│   │       └── trpc.ts             # tRPC procedure initialization
-│   ├── drizzle/                    # Generated SQL migration files
-│   ├── public/                     # Static assets & icons
-│   ├── package.json                # Dependencies & scripts
-│   └── next.config.ts              # Next.js configuration
-├── backend/                        # Legacy Express & MongoDB API service
-├── .gsd/                           # Specification, roadmap, and architecture docs
-└── README.md                       # Project documentation
+├── src/
+│   ├── app/                    # Next.js App Router
+│   │   ├── admin/page.tsx      # Admin management console
+│   │   ├── api/                # API routes (auth, tRPC handlers)
+│   │   ├── globals.css         # Design tokens, 3D CSS perspectives, keyframes
+│   │   ├── layout.tsx          # Root layout & providers
+│   │   └── page.tsx            # Progressive 3D storefront customer flow
+│   ├── components/             # Reusable UI components
+│   │   ├── admin/              # Admin tabs (Menu, Orders, CRM, Settings)
+│   │   ├── CartSidebar.tsx     # Slide-out cart drawer
+│   │   ├── CategoryFilter.tsx  # Dietary tabs & category navigation
+│   │   ├── DiscountMiniGame.tsx# Wheel mini-game
+│   │   ├── Hero.tsx            # 3D interactive hero section
+│   │   ├── MenuCard.tsx        # 3D animated dish card
+│   │   ├── Navbar.tsx          # Sticky navigation header
+│   │   └── OrderTrackerModal.tsx# Live order status modal
+│   ├── lib/
+│   │   ├── auth/               # Better Auth and session verification
+│   │   ├── db/                 # Drizzle schemas, connection pool, seed data
+│   │   ├── trpc/               # tRPC client & React Query provider
+│   │   └── validators/         # Zod schemas for input validation
+│   └── server/
+│       ├── routers/            # tRPC routers (menu, order, customer, settings)
+│       └── trpc.ts             # tRPC procedure initialization
+├── drizzle/                    # Generated SQL migration files
+├── public/                     # Static assets & icons
+├── package.json                # Dependencies & scripts
+├── next.config.ts              # Next.js configuration
+├── .env.example                # Example environment variables template
+├── .gsd/                       # Specification, roadmap, and architecture docs
+└── README.md                   # Project documentation
 ```
 
 ---
@@ -91,12 +91,12 @@ A modern, high-performance web application and digital dining platform for an au
 ### Prerequisites
 - [Node.js](https://nodejs.org/) (v18.18.0 or newer recommended)
 - [npm](https://www.npmjs.com/) or [yarn](https://yarnpkg.com/)
-- A PostgreSQL database instance (or use the configured Render Cloud PostgreSQL)
+- A PostgreSQL database instance (or leave unset to use embedded PGlite for local development)
 
 ### 1. Clone the Repository
 ```bash
 git clone https://github.com/pranavreddykasam397-star/pro1.git
-cd pro1/restaurant-next
+cd pro1
 ```
 
 ### 2. Install Dependencies
@@ -104,23 +104,22 @@ cd pro1/restaurant-next
 npm install
 ```
 
-### 3. Configure Environment Variables
-Create a `.env.local` file inside the `restaurant-next/` directory:
+### 3. Environment Variables
+Copy `.env.example` to `.env.local` and configure your environment variables:
 
-```env
-# PostgreSQL Database Connection URL (e.g. Render Cloud PostgreSQL)
-DATABASE_URL="postgresql://username:password@hostname:5432/database_name?sslmode=require"
-
-# Next Auth / Better Auth Secret
-BETTER_AUTH_SECRET="your-secure-random-secret-key"
-BETTER_AUTH_URL="http://localhost:3000"
-
-# Optional: Fast2SMS or Twilio API keys for real SMS notifications
-SMS_API_KEY=""
+```bash
+cp .env.example .env.local
 ```
 
+Refer to `.env.example` for all required and optional keys:
+- `DATABASE_URL`: Remote PostgreSQL connection string (if omitted, falls back to embedded PGlite for local dev).
+- `BETTER_AUTH_SECRET`: A secure 32+ character random secret string.
+- `BETTER_AUTH_URL`: App URL (`http://localhost:3000` locally, or your production URL).
+- `ADMIN_SMS_NUMBER`: Phone number for admin notifications and OTP delivery.
+- `ADMIN_SESSION_SECRET`: (Optional) Separate HMAC key for admin sessions (defaults to `BETTER_AUTH_SECRET`).
+
 ### 4. Setup the Database
-Push the schema to your PostgreSQL database and seed the 124-dish menu catalog:
+Push the schema to your database and seed the menu catalog:
 
 ```bash
 # Push database schemas
@@ -144,8 +143,6 @@ Visit [http://localhost:3000](http://localhost:3000) in your browser.
 
 ## 📜 Available Scripts
 
-Inside `restaurant-next/`:
-
 | Command | Action |
 | :--- | :--- |
 | `npm run dev` | Starts the Next.js development server with Turbopack |
@@ -154,7 +151,7 @@ Inside `restaurant-next/`:
 | `npm run lint` | Runs ESLint analysis across the project |
 | `npm run db:push` | Pushes Drizzle ORM schema directly to PostgreSQL |
 | `npm run db:generate` | Generates SQL migration snapshots |
-| `npm run db:seed` | Seeds database with 124 authentic dishes and initial settings |
+| `npm run db:seed` | Seeds database with authentic dishes and initial settings |
 
 ---
 
@@ -162,14 +159,15 @@ Inside `restaurant-next/`:
 
 ### Deploying to Vercel
 1. Link your GitHub repository to [Vercel](https://vercel.com).
-2. Set the **Root Directory** to `restaurant-next`.
-3. Add the following **Environment Variables** in Vercel Project Settings:
-   - `DATABASE_URL`: Your Render PostgreSQL connection string (`...sslmode=require`).
+2. The project lives at the repository root (`/`). Leave the **Root Directory** as default.
+3. Add the required **Environment Variables** in Vercel Project Settings (Production AND Preview):
+   - `DATABASE_URL`: Your PostgreSQL connection string (`...sslmode=require`).
    - `BETTER_AUTH_SECRET`: A secure 32+ character random string.
    - `BETTER_AUTH_URL`: Your production Vercel deployment URL.
+   - `ADMIN_SMS_NUMBER`: Admin SMS phone number.
 4. Deploy! Next.js will build and serve your application globally with edge caching.
 
 ---
 
 ## 📄 License
-This project is private and proprietary. All rights reserved.
+This repository is maintained for the Heritage Indian Restaurant platform.

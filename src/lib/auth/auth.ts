@@ -16,18 +16,19 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: false,
-    minPasswordLength: 6,
+    minPasswordLength: 8,
+    disableSignUp: true, // owners are provisioned only via OTP-verified auth.ownerSignup
   },
   user: {
     additionalFields: {
       role: {
         type: 'string',
         required: false,
-        defaultValue: 'admin',
+        defaultValue: 'user',
         input: false,
       },
     },
   },
-  secret: process.env.BETTER_AUTH_SECRET || 'super_secret_better_auth_token_replace_me_in_production',
+  secret: process.env.BETTER_AUTH_SECRET,
   baseURL: process.env.BETTER_AUTH_URL || (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : 'http://localhost:3000'),
 });

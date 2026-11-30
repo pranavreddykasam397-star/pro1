@@ -2,8 +2,12 @@ import { db } from '../db';
 import { customers } from '../db/schema';
 import { eq } from 'drizzle-orm';
 import * as crypto from 'crypto';
+import { rateLimit } from '../rate-limit';
 
-const SESSION_SECRET = process.env.BETTER_AUTH_SECRET || 'heritage_customer_secret_key_123';
+const SESSION_SECRET = process.env.BETTER_AUTH_SECRET || (process.env.NODE_ENV === 'production' ? '' : 'dev-only-customer-secret');
+if (!SESSION_SECRET) {
+  throw new Error('BETTER_AUTH_SECRET must be set in production.');
+}
 
 export interface CustomerAuthResult {
   success: boolean;
@@ -21,7 +25,7 @@ export interface CustomerAuthResult {
  */
 async function generateUniqueCustomerId(): Promise<number> {
   for (let attempt = 0; attempt < 10; attempt++) {
-    const candidateId = Math.floor(10000 + Math.random() * 90000);
+    const candidateId = crypto.randomInt(10000, 100000);
     const existing = await db
       .select({ id: customers.id })
       .from(customers)
@@ -73,6 +77,11 @@ export async function registerCustomer(pin: string, phone?: string): Promise<Cus
  */
 export async function authenticateCustomer(id: number, pin: string): Promise<CustomerAuthResult> {
   const cleanPin = pin.trim();
+
+  // Brute-force protection: 5 attempts per customer ID per 15 minutes
+  if (!rateLimit(`cust-login:${id}`, 5, 15 * 60 * 1000)) {
+    return { success: false, error: 'Too many attempts. Try again in 15 minutes.' };
+  }
 
   const [customer] = await db
     .select()
@@ -138,7 +147,9 @@ export function verifyCustomerSession(token: string): number | null {
     const payload = Buffer.from(encodedPayload, 'base64url').toString('utf-8');
     const expectedSignature = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('hex');
 
-    if (signature !== expectedSignature) return null;
+    const sigBuf = Buffer.from(signature);
+    const expBuf = Buffer.from(expectedSignature);
+    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) return null;
 
     const [idStr, timestampStr] = payload.split(':');
     const timestamp = parseInt(timestampStr, 10);

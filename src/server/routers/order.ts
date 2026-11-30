@@ -4,7 +4,7 @@ import {
   createOrderSchema,
   updateOrderStatusSchema,
 } from '@/lib/validators';
-import { eq, desc } from 'drizzle-orm';
+import { eq, desc, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { verifyCustomerSession } from '@/lib/auth/customer';
@@ -33,17 +33,46 @@ export const orderRouter = router({
         }
       }
 
+      // Never trust client-sent prices: recompute from the menu table
+      const names = [...new Set(input.items.map((i) => i.menu_name))];
+      const menuRows = await ctx.db
+        .select({ name: menuItems.name, price: menuItems.price })
+        .from(menuItems)
+        .where(inArray(menuItems.name, names));
+      const priceByName = new Map(menuRows.map((r) => [r.name, r.price]));
+
+      let subtotal = 0;
+      const verifiedItems = input.items.map((item) => {
+        const price = priceByName.get(item.menu_name);
+        if (price === undefined) {
+          throw new TRPCError({
+            code: 'BAD_REQUEST',
+            message: `Unknown dish: ${item.menu_name}`,
+          });
+        }
+        subtotal += price * item.quantity;
+        return { ...item, price_at_time: price };
+      });
+
+      // The mini-game awards a flat discount of at most MAX_GAME_DISCOUNT
+      const MAX_GAME_DISCOUNT = 50;
+      const discount = Math.min(Math.max(input.discountApplied, 0), MAX_GAME_DISCOUNT);
+      const serverTotal = subtotal - discount;
+      if (serverTotal <= 0) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'Invalid order total.' });
+      }
+
       const [newOrder] = await ctx.db
         .insert(orders)
         .values({
-          total: input.total,
-          discountApplied: input.discountApplied,
+          total: serverTotal,
+          discountApplied: discount,
           method: input.method,
           customerId: input.customerId || null,
           phone: input.phone || null,
           paymentStatus: 'PENDING',
           paymentScreenshot: input.paymentScreenshot || null,
-          items: input.items,
+          items: verifiedItems,
         })
         .returning();
 

@@ -2,8 +2,11 @@ import { router, publicProcedure } from '../trpc';
 import {
   sendOtpSchema,
   ownerSignupSchema,
+  ownerLoginSchema,
 } from '@/lib/validators';
-import { sendAdminOtp, verifyAdminOtp, getDevOtp } from '@/lib/services/sms';
+import { sendAdminOtp, verifyAdminOtp } from '@/lib/services/sms';
+import { signAdminToken } from '@/lib/auth/admin-session';
+import { rateLimit } from '@/lib/rate-limit';
 import { db } from '@/lib/db';
 import { owners, user } from '@/lib/db/schema';
 import { eq } from 'drizzle-orm';
@@ -17,18 +20,44 @@ export const authRouter = router({
    */
   sendOtp: publicProcedure
     .input(sendOtpSchema)
-    .mutation(async ({ input }) => {
-      const result = await sendAdminOtp(input.phone);
-      return result;
+    .mutation(async ({ ctx }) => {
+      // Always sends to the configured owner number (client-supplied phone is ignored)
+      const ip = ctx.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+      if (!rateLimit(`send-otp:${ip}`, 3, 10 * 60 * 1000)) {
+        throw new TRPCError({ code: 'TOO_MANY_REQUESTS', message: 'Too many OTP requests. Try later.' });
+      }
+      const result = await sendAdminOtp();
+      // Never return the OTP to the browser
+      return { success: result.success, message: result.message };
     }),
 
   /**
-   * Public Query: Development OTP inspection fallback
+   * Public Mutation: Owner login. Verifies email + password and issues a signed 12h token.
    */
-  getDevOtp: publicProcedure.query(async () => {
-    const otp = getDevOtp();
-    return { otp };
-  }),
+  ownerLogin: publicProcedure
+    .input(ownerLoginSchema)
+    .mutation(async ({ ctx, input }) => {
+      const email = input.email.toLowerCase().trim();
+      const ip = ctx.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+      if (!rateLimit(`owner-login:${email}:${ip}`, 5, 15 * 60 * 1000)) {
+        throw new TRPCError({ code: 'TOO_MANY_REQUESTS', message: 'Too many attempts. Try again in 15 minutes.' });
+      }
+
+      const [owner] = await db
+        .select()
+        .from(owners)
+        .where(eq(owners.email, email))
+        .limit(1);
+
+      // Compare against a dummy hash when the email is unknown, so timing doesn't reveal valid emails
+      const hash = owner?.passwordHash ?? '$2b$10$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvalidin';
+      const ok = await bcrypt.compare(input.password, hash);
+      if (!owner || !ok) {
+        throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Invalid email or password.' });
+      }
+
+      return { token: signAdminToken(email), email };
+    }),
 
   /**
    * Public Mutation: Owner signup with SMS OTP verification
